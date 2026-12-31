@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Body Lapse</title>
+<meta name="claude:search" content="Self-timer camera for body progress photos. A silhouette over the live camera and spoken hints bring you back to the pose of your first photo; the shot is taken by itself once you match it. Full-screen dark camera page, with a review of the aligned photos as a time lapse.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage"><video id="video" playsinline muted></video><canvas id="guide"></canvas><div id="flash"></div></main>
+<header><p id="hint" role="status"></p><small id="meter"></small></header>
+<footer>
+  <button id="review" disabled>Foto · <span id="count">0</span></button>
+  <button id="flip">Gira fotocamera</button>
+</footer>
+
+<section id="welcome">
+  <h1>Body Lapse</h1>
+  <p>Appoggia il telefono in verticale, fermo, e fai due o tre passi indietro. Lo scatto parte da solo quando sei nella sagoma.</p>
+  <p>La prima foto fa da riferimento per le altre. Le foto restano su questo telefono.</p>
+  <button id="start" hidden>Inizia</button>
+  <p id="message" role="status"></p>
+</section>
+
+<section id="player" hidden>
+  <canvas id="film"></canvas>
+  <p id="caption"></p>
+  <p id="stats"></p>
+  <label><input type="checkbox" id="aligned" checked> Riallinea</label>
+  <div><button id="close">Chiudi</button> <button id="reset" class="danger">Elimina tutto</button></div>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
