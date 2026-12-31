@@ -7,7 +7,7 @@ import { unlockSound, say, hint, tone } from './lib/voice.js';
 const $ = (id) => document.getElementById(id);
 const video = $('video'), guide = $('guide').getContext('2d');
 const trigger = new Trigger();
-let pose, stream, facing = 'user', shots = [], target, ghost = null;
+let pose, stream, facing = 'user', frame = 'full', shots = [], target, ghost = null;
 let smoothed = null, lastTime = -1, busy = false, running = false, fps = 0, lastRun = 0;
 
 const reference = () => shots.find((s) => s.reference);
@@ -28,10 +28,10 @@ async function openCamera() {
 async function aim() {
   const ref = reference();
   ghost = ref?.ghost ? await createImageBitmap(ref.ghost) : null;
-  target = ref ? targetFrom(ref.points) : null; // null: the first frame sets it, it needs the camera's aspect
+  target = ref ? targetFrom(ref.points, ref.frame) : null; // null: the first frame sets it, it needs the camera's aspect
   smoothed = null;
   trigger.rearm();
-  $('flip').hidden = !!ref; // another lens is another perspective: the reference's camera stays
+  $('flip').hidden = $('frames').hidden = !!ref; // another lens is another perspective: the reference's camera and frame stay
   $('count').textContent = shots.length;
   $('review').disabled = !shots.length;
 }
@@ -69,14 +69,14 @@ function tick() {
   }
   const ref = reference();
   if (ref && Math.abs(ref.aspect - aspect()) > 0.01) { status('Gira il telefono come nella prima foto'); return; }
-  target ??= firstTarget(aspect());
+  target ??= firstTarget(aspect(), frame);
 
   const found = pose.detect(video, now);
   const raw = found && toPoints(found, aspect());
   smoothed = raw && smooth(smoothed, raw);
   const result = raw ? compare(smoothed, target) : { ok: false, error: Infinity, hint: 'Mettiti davanti alla fotocamera' };
   const waiting = trigger.since !== null;
-  const progress = trigger.update(result, raw && isStill(raw, smoothed), target, now);
+  const progress = trigger.update(result, raw && isStill(raw, smoothed, target), target, now);
   const text = trigger.armed ? result.hint : 'Fatta. Esci e rientra per la prossima';
 
   status(text);
@@ -88,23 +88,24 @@ function tick() {
 
 async function shoot() {
   busy = true;
+  const ref = reference();
   try {
-    const frame = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
-    frame.getContext('2d').drawImage(video, 0, 0);
+    const photo = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+    photo.getContext('2d').drawImage(video, 0, 0);
     // The frame that is kept is measured itself: the live points are smoothed and one frame older.
-    const found = pose.detect(frame, performance.now());
+    const found = pose.detect(photo, performance.now());
     const points = found && toPoints(found, aspect());
     const result = points && compare(points, target);
     if (!result?.ok) { trigger.rearm(); return; }
 
     tone(1320, 0.25);
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
-    const blob = await new Promise((ok) => frame.toBlob(ok, 'image/jpeg', 0.92));
-    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing };
+    const blob = await new Promise((ok) => photo.toBlob(ok, 'image/jpeg', 0.92));
+    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing, frame: ref?.frame ?? frame };
     if (target.first) {
       status('Preparo la sagoma…');
       // Without an outline the guide falls back to the plain figure: the photo is worth keeping anyway.
-      const drawn = await outline(frame).catch((e) => { console.warn('no outline', e); return null; });
+      const drawn = await outline(photo).catch((e) => { console.warn('no outline', e); return null; });
       shot.ghost = drawn && await new Promise((ok) => drawn.toBlob(ok, 'image/png'));
     }
     shot.id = await addShot(shot);
@@ -134,7 +135,7 @@ async function review() {
     : 'Solo la foto di riferimento, per ora';
   const H = 960, W = Math.round(H * ref.aspect); // screen size; the kept photos stay full size
   ctx.canvas.width = W; ctx.canvas.height = H;
-  const keys = targetFrom(ref.points).keys;
+  const keys = targetFrom(ref.points, ref.frame).keys;
   for (let i = 0; mine === playing; i = (i + 1) % shots.length) {
     const s = shots[i];
     const img = await createImageBitmap(s.blob);
@@ -157,6 +158,12 @@ $('start').onclick = start;
 $('flip').onclick = async () => {
   facing = facing === 'user' ? 'environment' : 'user';
   try { await openCamera(); await aim(); } catch (e) { fail('Fotocamera non disponibile', e); $('welcome').hidden = false; }
+};
+for (const b of $('frames').children) b.onclick = () => {
+  frame = b.value;
+  for (const o of $('frames').children) o.setAttribute('aria-pressed', o === b);
+  target = null; // the next frame sets it
+  trigger.rearm();
 };
 $('review').onclick = review;
 $('close').onclick = closeReview;

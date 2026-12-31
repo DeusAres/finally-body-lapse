@@ -60,3 +60,13 @@ test('the first photo takes any pose, as long as it is whole and centred', () =>
   assert.equal(compare(lunge(0), first).ok, true);
   assert.equal(compare(lunge(0.1), first).ok, false);
 });
+
+test('half length: hips are enough, legs are never asked for', () => {
+  const pts = firstTarget(9 / 16, 'half').points;
+  assert.ok(pts.lKnee.y > 0.95 && pts.hip.y < 0.8); // the lower edge falls between thighs and knees
+  const hidden = Object.fromEntries(Object.entries({ ...pts, nose: pts.head }).map(([n, p]) => [n, /Ankle|Knee|feet/.test(n) ? { x: 9, y: 9, v: 0 } : p]));
+  assert.equal(compare(hidden, firstTarget(9 / 16, 'half')).ok, true);
+  assert.equal(compare(hidden, targetFrom(hidden, 'half')).ok, true);
+  assert.match(compare(hidden, firstTarget(9 / 16)).hint, /piedi/);
+  assert.match(compare({ ...hidden, hip: { ...pts.hip, v: 0 } }, targetFrom(hidden, 'half')).hint, /bacino/);
+});

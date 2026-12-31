@@ -10,10 +10,15 @@ body { position: fixed; inset: 0; background: #000; color: #fff; font: 17px/1.4 
 header { position: absolute; inset: 0 0 auto; padding: calc(env(safe-area-inset-top) + 16px) 16px 40px; text-align: center; background: linear-gradient(#000b, #0000); }
 #hint { font-size: 30px; font-weight: 700; line-height: 1.15; }
 #meter { opacity: .7; font-variant-numeric: tabular-nums; }
-footer { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); }
+footer { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); }
 button { min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; background: #fff; color: #000; font: inherit; font-weight: 600; }
 button:disabled { opacity: .4; }
 footer button { background: #000a; color: #fff; }
+#frames { flex: 1 0 100%; text-align: center; }
+#frames button { border-radius: 0; }
+#frames button:first-child { border-radius: 24px 0 0 24px; }
+#frames button:last-child { border-radius: 0 24px 24px 0; }
+#frames button[aria-pressed=true] { background: #fff; color: #000; }
 button.danger { background: #3a1513; color: #ff8a80; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: #000; text-align: center; }
 section p { max-width: 34ch; }
