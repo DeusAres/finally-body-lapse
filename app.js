@@ -1,21 +1,37 @@
-import { toPoints, smooth, isStill, firstTarget, targetFrom, compare, nobody, fit, cropFor, Trigger } from './lib/align.js';
+import { toPoints, smooth, isStill, firstTarget, targetFrom, compare, nobody, Trigger } from './lib/align.js';
 import { loadPose, outline } from './lib/pose.js';
 import { drawGuide } from './lib/draw.js';
-import { allShots, addShot, clearShots } from './lib/store.js';
+import { project, reference, load, add, adopt, sameSeries } from './lib/project.js';
+import { unpack } from './lib/mp4.js';
+import { setupFilm, openFilm, twice } from './lib/filmview.js';
 import { startLevel, tilt, checkLevel } from './lib/level.js';
 import { unlockSound, say, hint, tone } from './lib/voice.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), guide = $('guide').getContext('2d');
 const trigger = new Trigger();
-let pose, stream, facing = 'user', frame = 'full', shots = [], target, ghost = null;
+let pose, stream, facing = 'user', frame = 'full', target, ghost = null;
 let smoothed = null, lastTime = -1, busy = false, running = false, fps = 0, lastRun = 0, levelled = false;
 
-const reference = () => shots.find((s) => s.reference);
 const aspect = () => video.videoWidth / video.videoHeight;
 
 function status(text) { $('hint').textContent = text; }
-function fail(text, e) { console.error(e); running = false; $('start').hidden = false; $('message').textContent = `${text} (${e?.message ?? e})`; }
+function fail(text, e) { console.error(e); closeCamera(); $('message').textContent = `${text} (${e?.message ?? e})`; }
+
+/** Off whenever it is not being looked at: the light goes out, and the battery lasts. */
+function closeCamera() {
+  running = false;
+  stream?.getTracks().forEach((t) => t.stop());
+  welcome();
+}
+
+function welcome() {
+  $('welcome').hidden = false;
+  const n = project.shots.length;
+  $('see').hidden = !n;
+  $('see').textContent = `Vedi il video (${n} foto)`;
+  $('start').textContent = n ? 'Scatta la foto di oggi' : 'Inizia';
+}
 
 async function openCamera() {
   stream?.getTracks().forEach((t) => t.stop());
@@ -33,8 +49,8 @@ async function aim() {
   smoothed = null;
   trigger.rearm();
   $('flip').hidden = $('frames').hidden = !!ref; // another lens is another perspective: the reference's camera and frame stay
-  $('count').textContent = shots.length;
-  $('review').disabled = !shots.length;
+  $('count').textContent = project.shots.length;
+  $('review').disabled = !project.shots.length;
 }
 
 async function start() {
@@ -49,7 +65,9 @@ async function start() {
     pose ??= await loadPose();
     await aim();
     $('welcome').hidden = true;
+    $('message').textContent = '';
     navigator.wakeLock?.request('screen').catch(() => {});
+    levelled = false;
     running = true;
     requestAnimationFrame(tick);
   } catch (e) {
@@ -60,7 +78,7 @@ async function start() {
 function tick() {
   if (!running) return;
   requestAnimationFrame(tick);
-  if (busy || !$('player').hidden || video.readyState < 2 || video.currentTime === lastTime) return;
+  if (busy || video.readyState < 2 || video.currentTime === lastTime) return;
   lastTime = video.currentTime;
   const now = performance.now();
   fps += (1000 / (now - lastRun) - fps) * 0.1; lastRun = now;
@@ -94,7 +112,7 @@ function tick() {
   const result = raw ? compare(smoothed, target, !!level) : nobody();
   const waiting = trigger.since !== null;
   const progress = trigger.update(result, raw && isStill(raw, smoothed, target), target, now);
-  const text = trigger.armed ? result.hint : 'Fatta. Esci e rientra per la prossima';
+  const text = trigger.armed ? result.hint : 'Foto non salvata. Esci e rientra per riprovare';
 
   status(text);
   $('meter').textContent = `${result.framed && !target.first ? 'posa ' + (result.error * 100).toFixed(1) + '%' : '–'} · ${fps.toFixed(0)} fps ${pose.delegate}`;
@@ -121,20 +139,18 @@ async function shoot() {
     tone(1320, 0.25);
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
     const blob = await new Promise((ok) => photo.toBlob(ok, 'image/jpeg', 0.92));
-    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing, frame: ref?.frame ?? frame, tilt: tilt() };
+    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing, frame: ref?.frame ?? frame, tilt: tilt(), kg: null, seconds: null };
     if (target.first) {
       status('Preparo la sagoma…');
       // Without an outline the guide falls back to the plain figure: the photo is worth keeping anyway.
       const drawn = await outline(photo).catch((e) => { console.warn('no outline', e); return null; });
       shot.ghost = drawn && await new Promise((ok) => drawn.toBlob(ok, 'image/png'));
     }
-    shot.id = await addShot(shot);
-    shots.push(shot);
-    if (shot.reference) await aim();
-    $('count').textContent = shots.length;
-    $('review').disabled = false;
-    trigger.fired();
-    say(shot.reference ? 'Fatta. Questa è la foto di riferimento' : `Foto ${shots.length}`);
+    await add(shot);
+    say('Fatta. Ora segna i chili');
+    closeCamera();
+    $('welcome').hidden = true;
+    await openFilm(shot);
   } catch (e) {
     trigger.fired();
     status('Foto non salvata');
@@ -143,45 +159,46 @@ async function shoot() {
   } finally { busy = false; }
 }
 
-// --- Review: the shots one after the other, brought onto the reference by scale, rotation and shift, the person in the middle.
+// --- Opening a saved video
 
-let playing = 0;
-async function review() {
-  const mine = ++playing;
-  $('player').hidden = false;
-  const ctx = $('film').getContext('2d');
-  const ref = reference(), errors = shots.filter((s) => !s.reference).map((s) => s.error * 100);
-  $('stats').textContent = errors.length ? `${errors.length} foto · posa: scarto peggiore ${Math.max(...errors).toFixed(1)}% · medio ${(errors.reduce((a, b) => a + b) / errors.length).toFixed(1)}%`
-    : 'Solo la foto di riferimento, per ora';
-  const H = 960, W = Math.round(H * ref.aspect); // screen size; the kept photos stay full size
-  ctx.canvas.width = W; ctx.canvas.height = H;
-  const to = targetFrom(ref.points, ref.frame);
-  const fits = shots.map((s) => fit(s.points, ref.points, to.keys)), crop = cropFor(fits, to, ref.aspect);
-  for (let i = 0; mine === playing; i = (i + 1) % shots.length) {
-    const s = shots[i];
-    const img = await createImageBitmap(s.blob);
-    if (mine !== playing) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, W, H);
-    if ($('aligned').checked) {
-      const m = fits[i], z = 1 / crop.h;
-      ctx.setTransform(z, 0, 0, z, -crop.x * z * H, -crop.y * z * H);
-      ctx.transform(m.a, m.b, -m.b, m.a, m.tx * H, m.ty * H);
+let waiting = null;
+async function openVideo(file) {
+  $('message').textContent = 'Leggo il video…';
+  $('replace').hidden = true;
+  try {
+    const archive = await unpack(file);
+    if (!archive?.shots.length) {
+      $('message').textContent = 'In questo video non ci sono le foto originali. Scegli quello salvato da qui, dall\'app File: Foto e le chat possono toglierle';
+      return;
     }
-    ctx.drawImage(img, 0, 0, W, H);
-    img.close();
-    $('caption').textContent = `${i + 1}/${shots.length} · ${new Date(s.at).toLocaleDateString('it-IT')}${s.reference ? ' · riferimento' : ` · ${(s.error * 100).toFixed(1)}%`}`;
-    await new Promise((ok) => setTimeout(ok, 500));
-  }
+    if (!sameSeries(archive)) { // never over someone's photos without asking
+      waiting = archive;
+      $('message').textContent = `Il video (${archive.shots.length} foto) è di un'altra serie: qui ce ne sono ${project.shots.length}${project.unsaved ? ', non ancora salvate' : ''}`;
+      $('replace').hidden = false;
+      return;
+    }
+    await take(archive, false);
+  } catch (e) { console.error(e); $('message').textContent = `Video non aperto (${e.message})`; }
 }
-function closeReview() { playing++; $('player').hidden = true; }
+async function take(archive, replace) {
+  await adopt(archive, replace);
+  waiting = null;
+  $('replace').hidden = true;
+  $('message').textContent = '';
+  $('welcome').hidden = true;
+  await openFilm();
+}
 
-function unsure() { clearTimeout(sure); sure = 0; $('reset').textContent = 'Elimina tutto'; }
+$('open').onclick = () => $('file').click();
+$('file').onchange = () => { const [file] = $('file').files; $('file').value = ''; if (file) openVideo(file); };
+twice($('replace'), () => `Elimina le ${project.shots.length} foto qui?`, () => take(waiting, true));
+$('see').onclick = () => { $('welcome').hidden = true; openFilm(); };
+setupFilm({ shoot: () => { $('welcome').hidden = false; start(); }, empty: welcome });
 
 $('start').onclick = start;
 $('flip').onclick = async () => {
   facing = facing === 'user' ? 'environment' : 'user';
-  try { await openCamera(); await aim(); } catch (e) { fail('Fotocamera non disponibile', e); $('welcome').hidden = false; }
+  try { await openCamera(); await aim(); } catch (e) { fail('Fotocamera non disponibile', e); }
 };
 for (const b of $('frames').children) b.onclick = () => {
   frame = b.value;
@@ -189,28 +206,14 @@ for (const b of $('frames').children) b.onclick = () => {
   target = null; // the next frame sets it
   trigger.rearm();
 };
-$('review').onclick = review;
-$('close').onclick = closeReview;
-// Two taps rather than confirm(), which is blocked where the page runs in a frame (claude.ai).
-let sure = 0;
-$('reset').onclick = async () => {
-  if (!sure) {
-    $('reset').textContent = `Elimina ${shots.length} foto, sicuro?`;
-    sure = setTimeout(unsure, 4000);
-    return;
-  }
-  unsure();
-  await clearShots();
-  shots = [];
-  closeReview();
-  await aim();
-};
+$('review').onclick = () => { closeCamera(); $('welcome').hidden = true; openFilm(); };
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !running) return;
   navigator.wakeLock?.request('screen').catch(() => {}); // the lock is lost with the page
   try { if (stream.getVideoTracks()[0].readyState === 'ended') await openCamera(); else await video.play(); }
-  catch (e) { fail('La fotocamera si è fermata', e); $('welcome').hidden = false; }
+  catch (e) { fail('La fotocamera si è fermata', e); }
 });
 
-try { shots = await allShots(); } catch (e) { $('message').textContent = 'Memoria non disponibile: in navigazione privata le foto non si salvano'; console.error(e); }
-$('start').hidden = false;
+try { await load(); } catch (e) { $('message').textContent = 'Memoria non disponibile: in navigazione privata le foto non si salvano'; console.error(e); }
+welcome();
+$('start').hidden = $('open').hidden = false;

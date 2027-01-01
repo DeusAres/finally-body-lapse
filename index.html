@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Body Lapse</title>
-<meta name="claude:search" content="Self-timer camera for body progress photos. A silhouette over the live camera and spoken hints bring you back to the pose of your first photo; the shot is taken by itself once you match it. Full-screen dark camera page, with a review of the aligned photos as a time lapse.">
+<meta name="claude:search" content="Self-timer camera for body progress photos. A silhouette over the live camera and spoken hints bring you back to the pose of your first photo; the shot is taken by itself once you match it. Full-screen dark camera page, then a film screen that writes date and weight on the aligned photos and saves them as a video, which can be opened again to add the next one.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -26,17 +26,37 @@
 <section id="welcome">
   <h1>Body Lapse</h1>
   <p>Appoggia il telefono in verticale: ti guida all'angolo giusto. Poi fai due o tre passi indietro. Scegli corpo intero o mezzo busto, fino alle cosce. Lo scatto parte da solo quando sei nella sagoma.</p>
-  <p>La prima foto fa da riferimento per le altre. Le foto restano su questo telefono.</p>
+  <p>La prima foto fa da riferimento per le altre. Le foto restano su questo telefono e nel video che salvi.</p>
   <button id="start" hidden>Inizia</button>
+  <button id="see" class="quiet" hidden>Vedi il video</button>
+  <button id="open" class="quiet" hidden>Apri un video salvato</button>
+  <input type="file" id="file" accept="video/mp4,.mp4" hidden>
   <p id="message" role="status"></p>
+  <button id="replace" class="danger" hidden>Sostituisci con il video</button>
 </section>
 
 <section id="player" hidden>
   <canvas id="film"></canvas>
-  <p id="caption"></p>
-  <p id="stats"></p>
-  <label><input type="checkbox" id="aligned" checked> Riallinea</label>
-  <div><button id="close">Chiudi</button> <button id="reset" class="danger">Elimina tutto</button></div>
+  <div class="row"><button id="prev" class="quiet" aria-label="Foto precedente">‹</button><button id="play" class="quiet">Riproduci</button><span id="caption"></span><button id="next" class="quiet" aria-label="Foto successiva">›</button></div>
+  <div id="panel">
+    <label>Kg di questa foto <input id="kg" inputmode="decimal" autocomplete="off" size="6"></label>
+    <details>
+      <summary>Aspetto del video</summary>
+      <label>Secondi per foto <input id="set-seconds" inputmode="decimal" autocomplete="off" size="6"></label>
+      <label>Secondi solo di questa <input id="seconds" inputmode="decimal" autocomplete="off" size="6"></label>
+      <label>Carattere <select id="set-font"></select></label>
+      <label>Dimensione <select id="set-size"></select></label>
+      <label>Mostra il giorno <input type="checkbox" id="set-date"></label>
+      <label>Mostra l'ora <input type="checkbox" id="set-time"></label>
+      <label>Posizione giorno e ora <select id="set-datePlace"></select></label>
+      <label>Mostra i kg <input type="checkbox" id="set-kg"></label>
+      <label>Posizione kg <select id="set-kgPlace"></select></label>
+      <label>Riallinea le foto <input type="checkbox" id="set-aligned"></label>
+    </details>
+    <div class="row"><button id="remove" class="danger">Elimina questa foto</button><button id="reset" class="danger">Elimina tutto</button></div>
+  </div>
+  <p id="note" role="status"></p>
+  <div class="row"><button id="close" class="quiet">Scatta</button><button id="save">Salva video</button></div>
 </section>
 <script type="module" src="app.js"></script>
 </body>

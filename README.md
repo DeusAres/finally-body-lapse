@@ -2,7 +2,7 @@
 
 Foto di trasformazione del corpo, sempre nella stessa posa, da montare in un video. Web app, pensata per iPhone.
 
-## Dove siamo: prototipo della fotocamera
+## La fotocamera
 - La prima foto fa da riferimento: contorno e articolazioni diventano la guida per le successive.
 - **Angolo del telefono**, dal sensore di gravità: verticale per la prima foto (15° di margine), poi quello della prima, entro 3°. È la parte
   severa: un angolo diverso cambia la prospettiva, e dopo non si corregge.
@@ -11,21 +11,26 @@ Foto di trasformazione del corpo, sempre nella stessa posa, da montare in un vid
 - **Posa** misurata dopo il riallineamento: entro il 5%, braccia 10%. Poi 1 s fermi e scatta da solo; la voce dice cosa correggere.
 - Due inquadrature, scelte con la prima foto: corpo intero, o mezzo busto dalla testa a metà coscia o poco sotto.
 - Si confrontano le articolazioni, non il riempimento della sagoma: quello deve poter cambiare, sono i progressi.
-- **Superato quando** su un iPhone fa 10 foto di fila senza toccare lo schermo, e riviste in "Foto" la persona sta ferma al centro.
 
-## Poi
-Video MP4 con data e kg, che contiene gli originali e un JSON (durate, font, posizione) e si rigenera da lì a ogni aggiunta.
+## Il video
+- Dopo lo scatto si segnano i kg; giorno, ora e kg vengono scritti sul fotogramma (carattere, dimensione, posizioni, secondi per foto e per la
+  singola foto a scelta).
+- **Il file salvato è anche l'archivio**: un MP4 normale, con in coda un box `uuid` che contiene foto originali, kg, pose e impostazioni
+  (formato in `lib/mp4.js`). Riaprendolo si aggiunge una foto e il video si rifà dagli originali: nessuna perdita di qualità.
+- Va tenuto in File: Foto e le chat possono togliere il box. Chi riceve il file può estrarre gli originali.
+- Un fotogramma H.264 per foto, tutti autonomi. Prima di consegnarlo il file viene riletto e controllato.
 
 ## Privacy
-Nessuna foto lascia il telefono: stanno in IndexedDB, il modello è servito da `vendor/`. Due difese indipendenti:
+Nessuna foto lascia il telefono se non nel video che salvi: stanno in IndexedDB, il modello è servito da `vendor/`. Due difese indipendenti:
 - la telemetria di MediaPipe verso Google è tolta dalla libreria (`scripts/no-telemetry.mjs`, da rilanciare a ogni aggiornamento; un test lo controlla);
 - il CSP in `index.html` vieta comunque ogni altro host.
 
 ## Uso
 - `npm start` e poi http://localhost:8000 (`#cpu` nell'indirizzo forza la CPU). Da telefono serve HTTPS.
-- `npm test`: geometria, suggerimenti e scatto.
+- `npm test`: geometria, suggerimenti, scatto, formato del file, privacy.
 - `scripts/artifact.sh CARTELLA`: copia da pubblicare come artifact di claude.ai, per provare sul telefono senza GitHub Pages.
 
 ## File
+`lib/project.js` foto e impostazioni · `lib/film.js` disegno e codifica · `lib/mp4.js` formato · `lib/filmview.js` schermata del video ·
 `app.js` flusso e pagina · `lib/align.js` confronto e riallineamento · `lib/level.js` angolo del telefono · `lib/pose.js` MediaPipe · `lib/draw.js` guida · `lib/voice.js` voce ·
 `lib/store.js` IndexedDB · `vendor/mediapipe` @mediapipe/tasks-vision 1.5.0 + pose_landmarker_full (Apache 2.0)

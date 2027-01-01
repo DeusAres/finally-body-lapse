@@ -109,3 +109,9 @@ test('the level reads the same on iOS (opposite sign) and asks for the right mov
   // Turned clockwise, "up" goes towards the screen's left side.
   assert.match(checkLevel(angles({ x: -g * Math.sin(rad(8)), y: g * Math.cos(rad(8)), z: 0 })).hint, /antiorario/);
 });
+
+test('a joint seen by a hair in the reference does not block the next photos', () => {
+  const faint = (v) => moved((p, n) => (n === 'lElbow' || n === 'lShoulder' ? { v } : {}));
+  assert.equal(compare(faint(0.45), targetFrom(faint(0.55))).ok, true);
+  assert.equal(compare(moved((p, n) => (n === 'lElbow' ? { v: 0 } : {})), target).ok, true); // out of the picture
+});

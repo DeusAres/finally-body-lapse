@@ -25,6 +25,19 @@ footer button { background: #000a; color: #fff; }
 button.danger { background: #3a1513; color: #ff8a80; }
 section { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; background: #000; text-align: center; }
 section p { max-width: 34ch; }
-#film { min-height: 0; flex: 0 1 auto; max-width: 100%; max-height: 65%; }
-#stats, #message { opacity: .75; }
-#aligned { width: 20px; height: 20px; vertical-align: -4px; }
+#message { opacity: .75; }
+button.quiet { background: #262626; color: #fff; }
+#player { justify-content: flex-start; gap: 10px; padding: calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 12px); }
+#film { flex: 0 1 auto; min-height: 120px; max-width: 100%; max-height: 52%; border-radius: 8px; }
+#panel { flex: 1 1 130px; min-height: 130px; width: 100%; max-width: 440px; overflow-y: auto; }
+#panel > * { margin-bottom: 10px; }
+#panel label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; text-align: left; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; max-width: 440px; }
+.row #save { flex: 1; }
+#caption { flex: 1; font-variant-numeric: tabular-nums; }
+summary { min-height: 44px; line-height: 44px; text-align: left; font-weight: 600; }
+input:not([type]), select { min-height: 44px; max-width: 55%; padding: 0 12px; border: 1px solid #555; border-radius: 10px; background: #1a1a1a; color: #fff; font: inherit; }
+input[aria-invalid=true] { border-color: #ff5a4d; }
+input[type=checkbox] { width: 24px; height: 24px; accent-color: #3ddc84; }
+#note { min-height: 1.4em; font-size: 15px; opacity: .75; }
+#panel .danger { padding: 0 14px; font-size: 15px; }
