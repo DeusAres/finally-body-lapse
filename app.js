@@ -2,6 +2,7 @@ import { toPoints, smooth, isStill, firstTarget, targetFrom, compare, nobody, Tr
 import { loadPose, outline } from './lib/pose.js';
 import { drawGuide } from './lib/draw.js';
 import { project, reference, load, add, adopt, sameSeries } from './lib/project.js';
+import { showHome } from './lib/home.js';
 import { unpack } from './lib/mp4.js';
 import { setupFilm, openFilm, twice } from './lib/filmview.js';
 import { startLevel, tilt, checkLevel } from './lib/level.js';
@@ -9,6 +10,7 @@ import { unlockSound, say, hint, tone } from './lib/voice.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), guide = $('guide').getContext('2d');
+const DEBUG = ['#cpu', '#debug'].includes(location.hash); // shows speed and processor
 const trigger = new Trigger();
 let pose, stream, facing = 'user', frame = 'full', target, ghost = null;
 let smoothed = null, lastTime = -1, busy = false, running = false, fps = 0, lastRun = 0, levelled = false;
@@ -22,15 +24,7 @@ function fail(text, e) { console.error(e); closeCamera(); $('message').textConte
 function closeCamera() {
   running = false;
   stream?.getTracks().forEach((t) => t.stop());
-  welcome();
-}
-
-function welcome() {
-  $('welcome').hidden = false;
-  const n = project.shots.length;
-  $('see').hidden = !n;
-  $('see').textContent = `Vedi il video (${n} foto)`;
-  $('start').textContent = n ? 'Scatta la foto di oggi' : 'Inizia';
+  showHome();
 }
 
 async function openCamera() {
@@ -48,9 +42,7 @@ async function aim() {
   target = ref ? targetFrom(ref.points, ref.frame) : null; // null: the first frame sets it, it needs the camera's aspect
   smoothed = null;
   trigger.rearm();
-  $('flip').hidden = $('frames').hidden = !!ref; // another lens is another perspective: the reference's camera and frame stay
-  $('count').textContent = project.shots.length;
-  $('review').disabled = !project.shots.length;
+  $('flip').hidden = !!ref; // another lens is another perspective: the reference's camera and frame stay
 }
 
 async function start() {
@@ -65,6 +57,7 @@ async function start() {
     pose ??= await loadPose();
     await aim();
     $('welcome').hidden = true;
+    $('shooting').hidden = false;
     $('message').textContent = '';
     navigator.wakeLock?.request('screen').catch(() => {});
     levelled = false;
@@ -98,7 +91,7 @@ function tick() {
     levelled = false;
     trigger.since = null;
     status(level.hint);
-    $('meter').textContent = `inclinazione ${level.pitch.toFixed(0)}° · rotazione ${level.roll.toFixed(0)}°`;
+    $('meter').textContent = `Inclinato di ${level.pitch.toFixed(0)}°, ruotato di ${level.roll.toFixed(0)}°`;
     $('bubble').style.transform = `translate(${clampBubble(level.roll)}px, ${clampBubble(level.pitch)}px)`;
     guide.clearRect(0, 0, guide.canvas.width, guide.canvas.height);
     hint(level.hint);
@@ -115,14 +108,15 @@ function tick() {
   const text = trigger.armed ? result.hint : 'Foto non salvata. Esci e rientra per riprovare';
 
   status(text);
-  $('meter').textContent = `${result.framed && !target.first ? 'posa ' + (result.error * 100).toFixed(1) + '%' : '–'} · ${fps.toFixed(0)} fps ${pose.delegate}`;
+  const facts = [result.framed && !target.first && `Scarto della posa ${(result.error * 100).toFixed(1)}%`, DEBUG && `${fps.toFixed(0)} fps ${pose.delegate}`];
+  $('meter').textContent = facts.filter(Boolean).join(' · ');
   drawGuide(guide, { target, ghost, points: smoothed, result, progress });
   if (trigger.armed) { if (!waiting && progress === 0 && trigger.since !== null) tone(660); hint(text); }
   if (progress === 1) shoot();
 }
 
-/** The level's dot: 4 px a degree, kept inside the 120 px circle. */
-const clampBubble = (deg) => Math.max(-50, Math.min(50, deg * 4));
+/** The level's bubble: 4 px a degree, kept inside the 150 px circle. */
+const clampBubble = (deg) => Math.max(-55, Math.min(55, deg * 4));
 
 async function shoot() {
   busy = true;
@@ -149,7 +143,6 @@ async function shoot() {
     await add(shot);
     say('Fatta. Ora segna i chili');
     closeCamera();
-    $('welcome').hidden = true;
     await openFilm(shot);
   } catch (e) {
     trigger.fired();
@@ -185,15 +178,15 @@ async function take(archive, replace) {
   waiting = null;
   $('replace').hidden = true;
   $('message').textContent = '';
-  $('welcome').hidden = true;
   await openFilm();
 }
 
 $('open').onclick = () => $('file').click();
 $('file').onchange = () => { const [file] = $('file').files; $('file').value = ''; if (file) openVideo(file); };
 twice($('replace'), () => `Elimina le ${project.shots.length} foto qui?`, () => take(waiting, true));
-$('see').onclick = () => { $('welcome').hidden = true; openFilm(); };
-setupFilm({ shoot: () => { $('welcome').hidden = false; start(); }, empty: welcome });
+$('see').onclick = () => openFilm();
+$('leave').onclick = closeCamera;
+setupFilm({ shoot: () => { showHome(); start(); }, home: showHome });
 
 $('start').onclick = start;
 $('flip').onclick = async () => {
@@ -203,10 +196,7 @@ $('flip').onclick = async () => {
 for (const b of $('frames').children) b.onclick = () => {
   frame = b.value;
   for (const o of $('frames').children) o.setAttribute('aria-pressed', o === b);
-  target = null; // the next frame sets it
-  trigger.rearm();
 };
-$('review').onclick = () => { closeCamera(); $('welcome').hidden = true; openFilm(); };
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !running) return;
   navigator.wakeLock?.request('screen').catch(() => {}); // the lock is lost with the page
@@ -215,5 +205,6 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 try { await load(); } catch (e) { $('message').textContent = 'Memoria non disponibile: in navigazione privata le foto non si salvano'; console.error(e); }
-welcome();
-$('start').hidden = $('open').hidden = false;
+showHome();
+// Works without a connection once used, where the page is its own site (not inside claude.ai).
+if (!window.claude) navigator.serviceWorker?.register('sw.js').catch((e) => console.warn('no offline copy', e));

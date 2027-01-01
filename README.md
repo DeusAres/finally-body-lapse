@@ -26,11 +26,19 @@ Nessuna foto lascia il telefono se non nel video che salvi: stanno in IndexedDB,
 - il CSP in `index.html` vieta comunque ogni altro host.
 
 ## Uso
-- `npm start` e poi http://localhost:8000 (`#cpu` nell'indirizzo forza la CPU). Da telefono serve HTTPS.
-- `npm test`: geometria, suggerimenti, scatto, formato del file, privacy.
-- `scripts/artifact.sh CARTELLA`: copia da pubblicare come artifact di claude.ai, per provare sul telefono senza GitHub Pages.
+- Online: https://deusares.github.io/finally-body-lapse/ (GitHub Pages da `main`, cartella principale: ogni push va online).
+  Su iPhone: Condividi → Aggiungi a Home. Così si apre a tutto schermo, funziona senza rete e iOS non ne cancella le foto per inattività.
+- `npm start` e poi http://localhost:8000 (`#cpu` forza la CPU e mostra la velocità, `#debug` la mostra soltanto). Da telefono serve HTTPS.
+- `npm test`: geometria, suggerimenti, scatto, formato del file, privacy, elenco dei file offline.
+- `scripts/artifact.sh CARTELLA`: copia da provare come artifact di claude.ai.
+
+## Aspetto
+Un metro da sarta: fondo giallo, tacche nere, rosso solo per gli errori e per ciò che elimina. Le frasi da leggere a tre metri stanno sul
+metro; il peso si sceglie facendolo scorrere. In home compare solo l'ombra della persona, mai una foto.
 
 ## File
-`lib/project.js` foto e impostazioni · `lib/film.js` disegno e codifica · `lib/mp4.js` formato · `lib/filmview.js` schermata del video ·
-`app.js` flusso e pagina · `lib/align.js` confronto e riallineamento · `lib/level.js` angolo del telefono · `lib/pose.js` MediaPipe · `lib/draw.js` guida · `lib/voice.js` voce ·
-`lib/store.js` IndexedDB · `vendor/mediapipe` @mediapipe/tasks-vision 1.5.0 + pose_landmarker_full (Apache 2.0)
+`app.js` fotocamera e flusso · `lib/home.js` inizio · `lib/filmview.js` schermata del video · `lib/dial.js` metro del peso · `lib/project.js` foto e
+impostazioni · `lib/film.js` disegno e codifica · `lib/mp4.js` formato · `lib/align.js` confronto e riallineamento · `lib/level.js` angolo del
+telefono · `lib/pose.js` MediaPipe · `lib/draw.js` guida · `lib/figure.js` figura e ombra · `lib/voice.js` voce · `lib/store.js` IndexedDB ·
+`sw.js` copia offline (cambiare `VENDOR` se cambia qualcosa in `vendor/`) · `vendor/mediapipe` @mediapipe/tasks-vision 1.5.0 +
+pose_landmarker_full (Apache 2.0) · `vendor/barlow` Barlow (OFL)

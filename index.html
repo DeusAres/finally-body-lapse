@@ -4,59 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffd21f">
 <title>Body Lapse</title>
-<meta name="claude:search" content="Self-timer camera for body progress photos. A silhouette over the live camera and spoken hints bring you back to the pose of your first photo; the shot is taken by itself once you match it. Full-screen dark camera page, then a film screen that writes date and weight on the aligned photos and saves them as a video, which can be opened again to add the next one.">
-<link rel="icon" href="data:,">
+<meta name="claude:search" content="Self-timer camera for body progress photos, with the look of a yellow tape measure. A silhouette over the live camera and spoken hints bring you back to the pose of your first photo; the shot is taken by itself once you match it. A film screen then writes date and weight on the aligned photos and saves them as a video, which can be opened again to add the next one.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="stage"><video id="video" playsinline muted></video><canvas id="guide"></canvas><div id="flash"></div></main>
-<header><p id="hint" role="status"></p><small id="meter"></small></header>
-<div id="level" hidden aria-hidden="true"><i id="bubble"></i></div>
-<footer>
-  <div id="frames" role="group" aria-label="Inquadratura">
-    <button value="full" aria-pressed="true">Corpo intero</button><button value="half" aria-pressed="false">Mezzo busto</button>
-  </div>
-  <button id="review" disabled>Foto · <span id="count">0</span></button>
-  <button id="flip">Gira fotocamera</button>
-</footer>
+<section id="shooting" hidden>
+  <main id="stage"><video id="video" playsinline muted></video><canvas id="guide"></canvas><div id="flash"></div></main>
+  <header><p id="hint" role="status"></p><small id="meter"></small></header>
+  <div id="level" hidden aria-hidden="true"><i id="bubble"></i></div>
+  <footer>
+    <button id="leave" class="ghost">Esci</button>
+    <button id="flip" class="ghost">Gira fotocamera</button>
+  </footer>
+</section>
 
-<section id="welcome">
-  <h1>Body Lapse</h1>
-  <p>Appoggia il telefono in verticale: ti guida all'angolo giusto. Poi fai due o tre passi indietro. Scegli corpo intero o mezzo busto, fino alle cosce. Lo scatto parte da solo quando sei nella sagoma.</p>
-  <p>La prima foto fa da riferimento per le altre. Le foto restano su questo telefono e nel video che salvi.</p>
-  <button id="start" hidden>Inizia</button>
-  <button id="see" class="quiet" hidden>Vedi il video</button>
-  <button id="open" class="quiet" hidden>Apri un video salvato</button>
-  <input type="file" id="file" accept="video/mp4,.mp4" hidden>
-  <p id="message" role="status"></p>
-  <button id="replace" class="danger" hidden>Sostituisci con il video</button>
+<section id="welcome" hidden>
+  <div id="tape" aria-hidden="true"></div>
+  <canvas id="emblem" aria-hidden="true"></canvas>
+  <h1>Body<br>Lapse</h1>
+  <p id="tally"></p>
+  <div id="doors">
+    <p id="message" role="status"></p>
+    <button id="replace" class="danger" hidden>Sostituisci con il video</button>
+    <div id="frames" class="choice" role="group" aria-label="Inquadratura">
+      <button value="full" aria-pressed="true">Corpo intero</button><button value="half" aria-pressed="false">Mezzo busto</button>
+    </div>
+    <button id="start" class="main">Scatta la prima foto</button>
+    <div class="row"><button id="see" class="ghost" hidden>Vedi il video</button><button id="open" class="ghost">Apri un video</button></div>
+    <input type="file" id="file" accept="video/mp4,.mp4" hidden>
+  </div>
 </section>
 
 <section id="player" hidden>
+  <div class="row head">
+    <button id="home" class="ghost">Esci</button>
+    <p><b id="day"></b><span id="caption"></span></p>
+    <button id="style" class="ghost">Aspetto</button>
+  </div>
   <canvas id="film"></canvas>
-  <div class="row"><button id="prev" class="quiet" aria-label="Foto precedente">‹</button><button id="play" class="quiet">Riproduci</button><span id="caption"></span><button id="next" class="quiet" aria-label="Foto successiva">›</button></div>
-  <div id="panel">
-    <label>Kg di questa foto <input id="kg" inputmode="decimal" autocomplete="off" size="6"></label>
-    <details>
-      <summary>Aspetto del video</summary>
-      <label>Secondi per foto <input id="set-seconds" inputmode="decimal" autocomplete="off" size="6"></label>
-      <label>Secondi solo di questa <input id="seconds" inputmode="decimal" autocomplete="off" size="6"></label>
-      <label>Carattere <select id="set-font"></select></label>
-      <label>Dimensione <select id="set-size"></select></label>
-      <label>Mostra il giorno <input type="checkbox" id="set-date"></label>
-      <label>Mostra l'ora <input type="checkbox" id="set-time"></label>
-      <label>Posizione giorno e ora <select id="set-datePlace"></select></label>
-      <label>Mostra i kg <input type="checkbox" id="set-kg"></label>
-      <label>Posizione kg <select id="set-kgPlace"></select></label>
-      <label>Riallinea le foto <input type="checkbox" id="set-aligned"></label>
-    </details>
+  <div id="editor">
+    <div class="row"><button id="play" aria-label="Riproduci"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M7 4v16l13-8z"/><path class="stop" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><div id="strip" role="group" aria-label="Foto"></div></div>
+    <div id="weigh">
+      <div class="row"><label for="kg">Peso</label><span><input id="kg" inputmode="decimal" autocomplete="off" enterkeyhint="done"> kg</span><button id="mark">Segna</button></div>
+      <div id="dial" tabindex="0" role="slider" aria-label="Peso in kg" aria-valuemin="20" aria-valuemax="300"><div></div></div>
+    </div>
+  </div>
+  <div id="look" hidden>
+    <fieldset><legend>Giorno e ora</legend>
+      <label><input type="checkbox" id="set-date"> Giorno</label><label><input type="checkbox" id="set-time"> Ora</label>
+      <div id="set-datePlace" class="places" role="group" aria-label="Posizione di giorno e ora"></div>
+    </fieldset>
+    <fieldset><legend>Peso</legend>
+      <label><input type="checkbox" id="set-kg"> Kg</label>
+      <div id="set-kgPlace" class="places" role="group" aria-label="Posizione dei kg"></div>
+    </fieldset>
+    <div id="set-font" class="chips" role="group" aria-label="Carattere"></div>
+    <div id="set-size" class="chips" role="group" aria-label="Dimensione"></div>
+    <label class="slide">Ogni foto dura <output id="out-seconds"></output><input type="range" id="set-seconds" min="0.1" max="3" step="0.05"></label>
+    <label class="slide">Questa dura <output id="out-own"></output><input type="range" id="seconds" min="0.1" max="3" step="0.05"></label>
+    <div class="row"><label><input type="checkbox" id="set-aligned"> Riallinea le foto</label><button id="same" hidden>Come le altre</button></div>
     <div class="row"><button id="remove" class="danger">Elimina questa foto</button><button id="reset" class="danger">Elimina tutto</button></div>
   </div>
   <p id="note" role="status"></p>
-  <div class="row"><button id="close" class="quiet">Scatta</button><button id="save">Salva video</button></div>
+  <div class="row foot"><button id="close" class="ghost">Scatta</button><button id="save" class="main">Salva video</button><button id="done" class="main" hidden>Fatto</button></div>
 </section>
 <script type="module" src="app.js"></script>
 </body>
