@@ -1,14 +1,15 @@
-import { toPoints, smooth, isStill, firstTarget, targetFrom, compare, fit, Trigger } from './lib/align.js';
+import { toPoints, smooth, isStill, firstTarget, targetFrom, compare, nobody, fit, cropFor, Trigger } from './lib/align.js';
 import { loadPose, outline } from './lib/pose.js';
 import { drawGuide } from './lib/draw.js';
 import { allShots, addShot, clearShots } from './lib/store.js';
+import { startLevel, tilt, checkLevel } from './lib/level.js';
 import { unlockSound, say, hint, tone } from './lib/voice.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video'), guide = $('guide').getContext('2d');
 const trigger = new Trigger();
 let pose, stream, facing = 'user', frame = 'full', shots = [], target, ghost = null;
-let smoothed = null, lastTime = -1, busy = false, running = false, fps = 0, lastRun = 0;
+let smoothed = null, lastTime = -1, busy = false, running = false, fps = 0, lastRun = 0, levelled = false;
 
 const reference = () => shots.find((s) => s.reference);
 const aspect = () => video.videoWidth / video.videoHeight;
@@ -40,6 +41,7 @@ async function start() {
   unlockSound();
   $('start').disabled = true;
   try {
+    await startLevel(); // first of all: iOS wants the tap still fresh
     $('message').textContent = 'Apro la fotocamera…';
     facing = reference()?.facing ?? facing;
     await openCamera(); // before the model: a refusal should not cost a download
@@ -71,20 +73,38 @@ function tick() {
   if (ref && Math.abs(ref.aspect - aspect()) > 0.01) { status('Gira il telefono come nella prima foto'); return; }
   target ??= firstTarget(aspect(), frame);
 
+  const angle = tilt();
+  const level = angle && checkLevel(angle, ref?.tilt);
+  $('level').hidden = !level || level.ok;
+  if (level && !level.ok) {
+    levelled = false;
+    trigger.since = null;
+    status(level.hint);
+    $('meter').textContent = `inclinazione ${level.pitch.toFixed(0)}° · rotazione ${level.roll.toFixed(0)}°`;
+    $('bubble').style.transform = `translate(${clampBubble(level.roll)}px, ${clampBubble(level.pitch)}px)`;
+    guide.clearRect(0, 0, guide.canvas.width, guide.canvas.height);
+    hint(level.hint);
+    return;
+  }
+  if (level && !levelled) { levelled = true; tone(880); say('Angolo giusto. Lascia il telefono così e mettiti in posa'); }
+
   const found = pose.detect(video, now);
   const raw = found && toPoints(found, aspect());
   smoothed = raw && smooth(smoothed, raw);
-  const result = raw ? compare(smoothed, target) : { ok: false, error: Infinity, hint: 'Mettiti davanti alla fotocamera' };
+  const result = raw ? compare(smoothed, target, !!level) : nobody();
   const waiting = trigger.since !== null;
   const progress = trigger.update(result, raw && isStill(raw, smoothed, target), target, now);
   const text = trigger.armed ? result.hint : 'Fatta. Esci e rientra per la prossima';
 
   status(text);
-  $('meter').textContent = `${Number.isFinite(result.error) ? (result.error * 100).toFixed(1) + '%' : '–'} · ${fps.toFixed(0)} fps ${pose.delegate}`;
+  $('meter').textContent = `${result.framed && !target.first ? 'posa ' + (result.error * 100).toFixed(1) + '%' : '–'} · ${fps.toFixed(0)} fps ${pose.delegate}`;
   drawGuide(guide, { target, ghost, points: smoothed, result, progress });
   if (trigger.armed) { if (!waiting && progress === 0 && trigger.since !== null) tone(660); hint(text); }
   if (progress === 1) shoot();
 }
+
+/** The level's dot: 4 px a degree, kept inside the 120 px circle. */
+const clampBubble = (deg) => Math.max(-50, Math.min(50, deg * 4));
 
 async function shoot() {
   busy = true;
@@ -101,7 +121,7 @@ async function shoot() {
     tone(1320, 0.25);
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
     const blob = await new Promise((ok) => photo.toBlob(ok, 'image/jpeg', 0.92));
-    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing, frame: ref?.frame ?? frame };
+    const shot = { at: Date.now(), reference: target.first, blob, ghost: null, points, error: target.first ? 0 : result.error, aspect: aspect(), facing, frame: ref?.frame ?? frame, tilt: tilt() };
     if (target.first) {
       status('Preparo la sagoma…');
       // Without an outline the guide falls back to the plain figure: the photo is worth keeping anyway.
@@ -123,7 +143,7 @@ async function shoot() {
   } finally { busy = false; }
 }
 
-// --- Review: the shots one after the other, brought onto the reference by scale, rotation and shift.
+// --- Review: the shots one after the other, brought onto the reference by scale, rotation and shift, the person in the middle.
 
 let playing = 0;
 async function review() {
@@ -131,19 +151,23 @@ async function review() {
   $('player').hidden = false;
   const ctx = $('film').getContext('2d');
   const ref = reference(), errors = shots.filter((s) => !s.reference).map((s) => s.error * 100);
-  $('stats').textContent = errors.length ? `${errors.length} foto · scarto peggiore ${Math.max(...errors).toFixed(1)}% · medio ${(errors.reduce((a, b) => a + b) / errors.length).toFixed(1)}%`
+  $('stats').textContent = errors.length ? `${errors.length} foto · posa: scarto peggiore ${Math.max(...errors).toFixed(1)}% · medio ${(errors.reduce((a, b) => a + b) / errors.length).toFixed(1)}%`
     : 'Solo la foto di riferimento, per ora';
   const H = 960, W = Math.round(H * ref.aspect); // screen size; the kept photos stay full size
   ctx.canvas.width = W; ctx.canvas.height = H;
-  const keys = targetFrom(ref.points, ref.frame).keys;
+  const to = targetFrom(ref.points, ref.frame);
+  const fits = shots.map((s) => fit(s.points, ref.points, to.keys)), crop = cropFor(fits, to, ref.aspect);
   for (let i = 0; mine === playing; i = (i + 1) % shots.length) {
     const s = shots[i];
     const img = await createImageBitmap(s.blob);
     if (mine !== playing) return;
-    const m = $('aligned').checked ? fit(s.points, ref.points, keys) : { a: 1, b: 0, tx: 0, ty: 0 };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    ctx.setTransform(m.a, m.b, -m.b, m.a, m.tx * H, m.ty * H);
+    if ($('aligned').checked) {
+      const m = fits[i], z = 1 / crop.h;
+      ctx.setTransform(z, 0, 0, z, -crop.x * z * H, -crop.y * z * H);
+      ctx.transform(m.a, m.b, -m.b, m.a, m.tx * H, m.ty * H);
+    }
     ctx.drawImage(img, 0, 0, W, H);
     img.close();
     $('caption').textContent = `${i + 1}/${shots.length} · ${new Date(s.at).toLocaleDateString('it-IT')}${s.reference ? ' · riferimento' : ` · ${(s.error * 100).toFixed(1)}%`}`;

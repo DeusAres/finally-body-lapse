@@ -14,6 +14,7 @@
 <body>
 <main id="stage"><video id="video" playsinline muted></video><canvas id="guide"></canvas><div id="flash"></div></main>
 <header><p id="hint" role="status"></p><small id="meter"></small></header>
+<div id="level" hidden aria-hidden="true"><i id="bubble"></i></div>
 <footer>
   <div id="frames" role="group" aria-label="Inquadratura">
     <button value="full" aria-pressed="true">Corpo intero</button><button value="half" aria-pressed="false">Mezzo busto</button>
@@ -24,7 +25,7 @@
 
 <section id="welcome">
   <h1>Body Lapse</h1>
-  <p>Appoggia il telefono in verticale, fermo, e fai due o tre passi indietro. Scegli corpo intero o mezzo busto, fino alle cosce. Lo scatto parte da solo quando sei nella sagoma.</p>
+  <p>Appoggia il telefono in verticale: ti guida all'angolo giusto. Poi fai due o tre passi indietro. Scegli corpo intero o mezzo busto, fino alle cosce. Lo scatto parte da solo quando sei nella sagoma.</p>
   <p>La prima foto fa da riferimento per le altre. Le foto restano su questo telefono.</p>
   <button id="start" hidden>Inizia</button>
   <p id="message" role="status"></p>
